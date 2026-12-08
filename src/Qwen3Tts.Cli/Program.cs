@@ -260,7 +260,11 @@ async Task Interactive()
                     case "lang": lang = arg; break;
                     case "speaker": speaker = arg; break;
                     case "play": play = arg != "off"; break;
-                    case "speakers": Console.WriteLine("  " + string.Join(", ", engine.Speakers)); break;
+                    case "speakers":
+                Console.WriteLine("  " + string.Join(", ", engine.Speakers));
+                foreach (var v in engine.Voices)
+                    Console.WriteLine($"  {v.Name} = {Voices.Format(v.Mix)}{(v.Description is null ? "" : "  # " + v.Description)}");
+                break;
                     case "langs": Console.WriteLine("  " + string.Join(", ", engine.Languages)); break;
                     default: Console.WriteLine("  :cpu|:cuda|:webgpu [precision]  :precision <p>  :lang <l>  :speaker <s>  :speakers  :langs  :play on|off  :quit"); break;
                 }

@@ -12,6 +12,10 @@ public sealed record TtsRequest
     public required string Text { get; init; }
     /// <summary>english, russian, chinese, ... or auto.</summary>
     public string Language { get; init; } = "auto";
+    /// <summary>
+    /// A built-in speaker (ryan, serena, ...), a voice from voices.json, or an inline mix of built-in speakers such as
+    /// "serena:0.6+vivian:0.4" (see <see cref="Voices"/>).
+    /// </summary>
     public string Speaker { get; init; } = "ryan";
     /// <summary>Dual-track text streaming: the prompt holds only the first text token and the rest is fed one token per
     /// generated frame (what the model uses for text-streaming input). false = whole text in the prefill (qwen-tts default).</summary>
@@ -72,6 +76,8 @@ public sealed class EngineOptions
     public ExecutionBackend? DecoderBackend { get; set; }
     public BackendOptions Backend { get; init; } = new();
     public StreamingOptions Streaming { get; set; } = new();
+    /// <summary>Named voices (mixes of the built-in speakers); null = &lt;ModelRoot&gt;/voices.json.</summary>
+    public string? VoicesFile { get; set; }
     /// <summary>Use cp_frame.onnx (all 15 code-predictor steps + sampling in one Run) when the folder has it.</summary>
     public bool UseFrameGraph { get; set; } = true;
 }
@@ -120,6 +126,8 @@ public sealed class Qwen3TtsEngine : IDisposable
     }
 
     public IReadOnlyCollection<string> Speakers => _rt!.Config.Speakers.Keys.ToList();
+    /// <summary>Named voices from voices.json (mixes of the built-in speakers).</summary>
+    public IReadOnlyCollection<VoiceDef> Voices => _rt!.NamedVoices.Values.ToList();
     public IReadOnlyCollection<string> Languages => [.. _rt!.Config.Languages.Keys, "auto"];
     public IReadOnlyList<int> Tokenize(string text) => _rt!.Tokenizer.Encode(text);
 
@@ -182,6 +190,7 @@ public sealed class Qwen3TtsEngine : IDisposable
         public CodecDecoder Decoder => _oneShot ??= new CodecDecoder(Path.Combine(_codecDir, "codec_decoder.onnx"), _decoderOptions, Config.NumCodeGroups, Config.SamplesPerFrame);
         private OrtValue[] _heads = [];
         private readonly int _h;
+        public Dictionary<string, VoiceDef> NamedVoices { get; }
 
         /// <summary>
         /// One long-lived thread runs every utterance's generation. ORT's CUDA EP keeps captured CUDA graphs (and its
@@ -212,6 +221,7 @@ public sealed class Qwen3TtsEngine : IDisposable
             Folder = folder;
             var dir = Path.Combine(o.ModelRoot, folder);
             Config = ModelConfig.Load(dir);
+            NamedVoices = Onnx.Voices.Load(o.VoicesFile ?? Path.Combine(o.ModelRoot, "voices.json"));
             _h = Config.HiddenSize;
             Tokenizer = Qwen2Tokenizer.Load(dir);
             _emb = new EmbeddingTables(Config);
@@ -330,14 +340,35 @@ public sealed class Qwen3TtsEngine : IDisposable
         }
 
         /// <summary>Builds the talker prompt (same layout as Qwen3TTSForConditionalGeneration.generate).</summary>
+        /// <summary>Codec id of the speaker slot when the speaker is a mixed vector instead of a table row.</summary>
+        private const int MixedSpeaker = -1;
+
+        /// <summary>
+        /// Built-in speaker → its codec id. Named voice or inline mix → <see cref="MixedSpeaker"/> and the mixed row
+        /// (<see cref="Onnx.Voices.Build"/>); its dominant speaker decides the Chinese dialect.
+        /// </summary>
+        private (int Id, float[]? Vector, string DialectSpeaker, string Key) ResolveVoice(string speaker)
+        {
+            var name = speaker.Trim().ToLowerInvariant();
+            if (Config.Speakers.TryGetValue(name, out int id)) return (id, null, name, "");
+            IReadOnlyList<(string Speaker, float Weight)> mix =
+                NamedVoices.TryGetValue(name, out var v) ? v.Mix
+                : Onnx.Voices.IsInlineMix(name) ? Onnx.Voices.ParseMix(name)
+                : throw new ArgumentException($"Unknown speaker '{speaker}'. Built-in: {string.Join(", ", Config.Speakers.Keys)}" +
+                                              (NamedVoices.Count > 0 ? $"; voices: {string.Join(", ", NamedVoices.Keys)}" : "") +
+                                              "; or a mix such as serena:0.6+vivian:0.4");
+            if (mix.Count == 1 && mix[0].Weight == 1f && Config.Speakers.TryGetValue(mix[0].Speaker, out id)) return (id, null, mix[0].Speaker, "");
+            var vec = Onnx.Voices.Build(mix, Config, _emb.Codec, _h);
+            var dominant = mix.MaxBy(m => m.Weight).Speaker;
+            return (MixedSpeaker, vec, dominant, "|" + Onnx.Voices.Format(mix));
+        }
+
         private (float[] Prefill, int Length, List<int> Trailing, int PrefixRows, string PrefixKey) BuildPrompt(TtsRequest r)
         {
             var ids = Tokenizer.Encode($"<|im_start|>assistant\n{r.Text}<|im_end|>\n<|im_start|>assistant\n");
             if (ids.Count < 9) throw new ArgumentException("Text is empty.");
             var tok = Config.Tokens; var cd = Config.Codec;
-            var spkKey = r.Speaker.ToLowerInvariant();
-            if (!Config.Speakers.TryGetValue(spkKey, out int spk))
-                throw new ArgumentException($"Unknown speaker '{r.Speaker}'. Available: {string.Join(", ", Config.Speakers.Keys)}");
+            var (spk, spkVec, spkKey, voiceKey) = ResolveVoice(r.Speaker);
             var lang = r.Language.ToLowerInvariant();
             int? langId = lang == "auto" ? null
                 : Config.Languages.TryGetValue(lang, out var l) ? l : throw new ArgumentException($"Unknown language '{r.Language}'.");
@@ -358,7 +389,7 @@ public sealed class Qwen3TtsEngine : IDisposable
             rows.Add((bos, codecPre[^2]));                                             // tts_bos + codec_pad
             // everything so far depends only on the language and speaker tags: its KV can be cached (LmRunner.SavePrefix)
             int prefixRows = rows.Count;
-            string prefixKey = string.Join(',', ids.Take(3).Concat(codecPre));
+            string prefixKey = string.Join(',', ids.Take(3).Concat(codecPre)) + voiceKey;
             var trailing = new List<int>();
             if (r.StreamingText)
             {
@@ -377,7 +408,8 @@ public sealed class Qwen3TtsEngine : IDisposable
             {
                 var dst = buf.AsSpan(i * _h, _h);
                 if (rows[i].Text is { } t) _emb.Text(t, dst);
-                if (rows[i].Codec is { } c) System.Numerics.Tensors.TensorPrimitives.Add(dst, _emb.Codec(c), dst);
+                if (rows[i].Codec is { } c)
+                    System.Numerics.Tensors.TensorPrimitives.Add(dst, c == MixedSpeaker ? spkVec! : _emb.Codec(c), dst);
             }
             return (buf, rows.Count, trailing, prefixRows, prefixKey);
         }

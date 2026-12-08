@@ -1,0 +1,13 @@
+{
+  // Mixed voices for Qwen3-TTS-12Hz-0.6B-CustomVoice.
+  // Copy this file to models/qwen3-tts-0.6b-cv/voices.json (or set EngineOptions.VoicesFile).
+  // Each voice mixes built-in speaker rows: v = mean + sum(w_i * (speaker_i - mean)).
+  // Weights that sum to 1 give a blend; a single speaker with weight > 1 exaggerates that voice.
+  // Built-in speakers: serena, vivian, uncle_fu, ryan, aiden, ono_anna, sohee, eric, dylan.
+  "warm_female":  { "mix": { "serena": 0.5, "vivian": 0.5 },   "description": "Serena and Vivian, half and half" },
+  "soft_female":  { "mix": { "ono_anna": 0.6, "sohee": 0.4 },  "description": "Ono Anna with some Sohee" },
+  "deep_male":    { "mix": { "ryan": 0.6, "uncle_fu": 0.4 },   "description": "Ryan with Uncle Fu's lower timbre" },
+  "bright_male":  { "mix": { "aiden": 0.7, "ryan": 0.3 },      "description": "Aiden with some Ryan" },
+  "neutral":      { "mix": { "serena": 0.5, "aiden": 0.5 },    "description": "Between a female and a male voice" },
+  "ryan_plus":    { "mix": { "ryan": 1.3 },                    "description": "Ryan, exaggerated (weight > 1)" }
+}

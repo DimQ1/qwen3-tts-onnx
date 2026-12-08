@@ -78,6 +78,58 @@ Default precisions:
 | CUDA | int8-fp16 (talker and code predictor frame without GroupQueryAttention, both captured as CUDA graphs) |
 | WebGPU | int8 (smoothed weights, fp32 compute) |
 
+## Voices
+
+The CustomVoice model has 9 built-in speakers: `serena`, `vivian`, `uncle_fu`, `ryan`, `aiden`, `ono_anna`,
+`sohee`, `eric` (Sichuan dialect) and `dylan` (Beijing dialect). Pick one with `--speaker` (CLI), `:speaker`
+(chat) or `TtsRequest.Speaker` (API). `:speakers` in the chat lists the speakers and the mixed voices.
+
+Each speaker is one row of the codec embedding table, placed in the prompt as a tag. New voices are made by
+mixing these rows:
+
+```
+v = mean + Σ wᵢ · (speakerᵢ − mean)
+```
+
+where `mean` is the average of the 9 speaker rows. With weights that sum to 1 this is a plain weighted blend.
+A single speaker with a weight above 1 pushes the voice further from the average, which exaggerates it; weights
+far above 1.5 or negative weights leave the range the model was trained on and may break the speech.
+
+There are two ways to use a mix.
+
+**Inline**, anywhere a speaker name is accepted: `name:weight` parts joined with `+`. A name without a weight
+counts as 1.
+
+```powershell
+src\Qwen3Tts.Cli\bin\Release\net11.0\win-x64\qwen3tts.exe say "Привет!" --lang russian --speaker "serena:0.6+vivian:0.4"
+```
+
+**Named**, in `voices.json` next to the model (`models/qwen3-tts-0.6b-cv/voices.json`; another path can be set
+with `EngineOptions.VoicesFile`). Comments and trailing commas are allowed:
+
+```jsonc
+{
+  "warm_female": { "mix": { "serena": 0.5, "vivian": 0.5 }, "description": "Serena and Vivian, half and half" },
+  "ryan_plus":   { "mix": { "ryan": 1.3 },                  "description": "Ryan, exaggerated" }
+}
+```
+
+Then `--speaker warm_female`. The repository's [voices.json](voices.json) has six examples (`warm_female`,
+`soft_female`, `deep_male`, `bright_male`, `neutral`, `ryan_plus`); the Hugging Face model folder has the same
+file. Edit it or add your own voices; the file is read when the engine starts.
+
+Notes:
+
+- A dialect follows the speaker with the largest weight: a mix led by `eric` or `dylan` speaks the dialect for
+  Chinese text.
+- The prompt prefix cache on CUDA is keyed by the mix, so each voice is computed once and reused.
+- Mixing only moves between the built-in timbres; it does not clone a voice from audio. Cloning needs the
+  Base model (Qwen3-TTS-12Hz-0.6B-Base) with its speaker encoder, which this engine does not export yet.
+
+Gate check (CPU q6, 24 utterances, Parakeet): `warm_female` CER 0.79 %, F0 spread 2.99 st, between its parts
+`serena` (1.75 %, 2.82 st) and `vivian` (1.90 %, 3.27 st); `deep_male` CER 0.79 %, F0 spread 4.15 st. None ran
+away. (The gate's F0 check compares with the `ryan` reference, so other voices fail it by design.)
+
 ## Streaming
 
 A generator thread produces one codec frame (80 ms of audio) per step: one talker step, then 15 code-predictor
