@@ -144,6 +144,26 @@ Gate check (CPU q6, 24 utterances, Parakeet): `warm_female` CER 0.79 %, F0 sprea
 `serena` (1.75 %, 2.82 st) and `vivian` (1.90 %, 3.27 st); `deep_male` CER 0.79 %, F0 spread 4.15 st. None ran
 away. (The gate's F0 check compares with the `ryan` reference, so other voices fail it by design.)
 
+## Pronunciation fixes
+
+Russian texts usually write ё as е, and the model learned that: some words with е are read with ё. "Съешь" in
+"Съешь же ещё этих мягких французских булок…" comes out as "съёшь" in 7 of 8 seeds, and in all of them at a lower
+temperature (0.7). Spelling it with a soft sign (сьешь) or writing "еще" without ё does not help, and "+" before the
+vowel breaks the word. A stress mark does: `Съе́шь` (U+0301 after the vowel) is read with е in all 8 seeds by ear, but
+the word also gets more emphasis.
+
+`lexicon.json` next to the model (`models/qwen3-tts-0.6b-cv/lexicon.json`, or `EngineOptions.LexiconFile`) replaces
+whole words before tokenization, so the text itself needs no marks. Keys are case-insensitive, and a capitalized word
+keeps its capital:
+
+```jsonc
+{ "съешь": "съе́шь" }
+```
+
+The repository's [lexicon.json](lexicon.json) holds this entry; add the words your texts need.
+`tools/eval/phrase_seeds.ps1` speaks one phrase over several seeds (and runs Parakeet), and
+`tools/eval/vowel_f2.py` checks е/ё in the first word by its second formant (agrees with listening on 22 of 24 files).
+
 ## Streaming
 
 A generator thread produces one codec frame (80 ms of audio) per step: one talker step, then 15 code-predictor

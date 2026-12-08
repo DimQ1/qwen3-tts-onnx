@@ -90,6 +90,8 @@ public sealed class EngineOptions
     public StreamingOptions Streaming { get; set; } = new();
     /// <summary>Named voices (mixes of the built-in speakers); null = &lt;ModelRoot&gt;/voices.json.</summary>
     public string? VoicesFile { get; set; }
+    /// <summary>Pronunciation fixes (whole-word replacements before tokenization, see <see cref="Onnx.Lexicon"/>); null = &lt;ModelRoot&gt;/lexicon.json.</summary>
+    public string? LexiconFile { get; set; }
     /// <summary>Use cp_frame.onnx (all 15 code-predictor steps + sampling in one Run) when the folder has it.</summary>
     public bool UseFrameGraph { get; set; } = true;
 }
@@ -140,6 +142,8 @@ public sealed class Qwen3TtsEngine : IDisposable
     public IReadOnlyCollection<string> Speakers => _rt!.Config.Speakers.Keys.ToList();
     /// <summary>Named voices from voices.json (mixes of the built-in speakers).</summary>
     public IReadOnlyCollection<VoiceDef> Voices => _rt!.NamedVoices.Values.ToList();
+    /// <summary>The text as the model gets it, after the pronunciation lexicon.</summary>
+    public string ApplyLexicon(string text) => _rt!.Lexicon.Apply(text);
     public IReadOnlyCollection<string> Languages => [.. _rt!.Config.Languages.Keys, "auto"];
     public IReadOnlyList<int> Tokenize(string text) => _rt!.Tokenizer.Encode(text);
 
@@ -203,6 +207,7 @@ public sealed class Qwen3TtsEngine : IDisposable
         private OrtValue[] _heads = [];
         private readonly int _h;
         public Dictionary<string, VoiceDef> NamedVoices { get; }
+        public Lexicon Lexicon { get; }
 
         /// <summary>
         /// One long-lived thread runs every utterance's generation. ORT's CUDA EP keeps captured CUDA graphs (and its
@@ -234,6 +239,7 @@ public sealed class Qwen3TtsEngine : IDisposable
             var dir = Path.Combine(o.ModelRoot, folder);
             Config = ModelConfig.Load(dir);
             NamedVoices = Onnx.Voices.Load(o.VoicesFile ?? Path.Combine(o.ModelRoot, "voices.json"));
+            Lexicon = Onnx.Lexicon.Load(o.LexiconFile ?? Path.Combine(o.ModelRoot, "lexicon.json"));
             _h = Config.HiddenSize;
             Tokenizer = Qwen2Tokenizer.Load(dir);
             _emb = new EmbeddingTables(Config);
@@ -392,7 +398,7 @@ public sealed class Qwen3TtsEngine : IDisposable
 
         private (float[] Prefill, int Length, List<int> Trailing, int PrefixRows, string PrefixKey) BuildPrompt(TtsRequest r)
         {
-            var ids = Tokenizer.Encode($"<|im_start|>assistant\n{r.Text}<|im_end|>\n<|im_start|>assistant\n");
+            var ids = Tokenizer.Encode($"<|im_start|>assistant\n{Lexicon.Apply(r.Text)}<|im_end|>\n<|im_start|>assistant\n");
             if (ids.Count < 9) throw new ArgumentException("Text is empty.");
             var tok = Config.Tokens; var cd = Config.Codec;
             var (spk, spkVec, spkKey, voiceKey) = ResolveVoice(r.Speaker);
