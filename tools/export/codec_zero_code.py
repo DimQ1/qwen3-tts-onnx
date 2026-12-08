@@ -17,11 +17,17 @@ TABLES = ("w.rest", "rest")
 def patch(path):
     m = onnx.load(path)
     done = False
+    # stale inferred shapes ([2048, 256] slices of the table) make ORT warn on every load: drop them
+    stale = [v for v in m.graph.value_info if any(d.dim_value == 2048 for d in v.type.tensor_type.shape.dim)]
+    for v in stale:
+        m.graph.value_info.remove(v)
     for init in m.graph.initializer:
         if init.name in TABLES:
             w = numpy_helper.to_array(init)
             if w.shape[1] == 2049:
-                print(f"{path}: {init.name} {w.shape} already patched"); return
+                print(f"{path}: {init.name} {w.shape} already patched, {len(stale)} stale shapes removed")
+                done = True
+                break
             assert w.shape[1] == 2048, w.shape
             w = np.concatenate([w, np.zeros_like(w[:, :1])], 1)
             init.CopyFrom(numpy_helper.from_array(w, init.name))

@@ -61,7 +61,13 @@ internal sealed class AsrSet(EngineOptions options, CliArgs cli, string root)
                             await foreach (var ch in engine.StreamAsync(new TtsRequest
                             {
                                 Text = text, Language = lang == "ru" ? "russian" : "english", Speaker = speaker, MaxFrames = maxFrames,
-                                Sampling = new SamplingOptions { Seed = int.Parse(cli.Get("seed-base") ?? "1000") + s },
+                                Instruct = cli.Get("instruct"),
+                                Sampling = new SamplingOptions
+                                {
+                                    Seed = int.Parse(cli.Get("seed-base") ?? "1000") + s,
+                                    Temperature = cli.Get("temperature") is { } tv ? float.Parse(tv, System.Globalization.CultureInfo.InvariantCulture) : 0.9f,
+                                    SubtalkerTemperature = cli.Get("sub-temperature") is { } sv ? float.Parse(sv, System.Globalization.CultureInfo.InvariantCulture) : 0.9f,
+                                },
                             }, st))
                                 chunks.Add(ch.Samples);
                             var pcm = chunks.SelectMany(c => c).ToArray();

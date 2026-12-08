@@ -29,6 +29,11 @@ public sealed record TtsRequest
     /// artifacts. The CUDA/WebGPU frame graphs always compute all 16 and ignore this (no speed gain there).
     /// </summary>
     public int? Codebooks { get; init; }
+    /// <summary>
+    /// Style instruction in plain language ("Speak in a calm, flat, neutral tone"), sent as a user turn before the prompt
+    /// as qwen-tts does for the 1.7B CustomVoice. Experimental: qwen-tts ignores it for the 0.6B model.
+    /// </summary>
+    public string? Instruct { get; init; }
 }
 
 public sealed record StreamingOptions
@@ -406,12 +411,16 @@ public sealed class Qwen3TtsEngine : IDisposable
             int pad = tok["tts_pad_token_id"], bos = tok["tts_bos_token_id"], eos = tok["tts_eos_token_id"];
             var text = ids.GetRange(3, ids.Count - 8);           // strip "<|im_start|>assistant\n" and "<|im_end|>\n<|im_start|>assistant\n"
             var rows = new List<(int? Text, int? Codec)>();
+            // style instruction (qwen-tts: "<|im_start|>user\n{instruct}<|im_end|>\n" text rows first; the reference drops it
+            // for the 0.6B model, which was not trained to follow it: experimental)
+            var instructIds = string.IsNullOrWhiteSpace(r.Instruct) ? [] : Tokenizer.Encode($"<|im_start|>user\n{r.Instruct.Trim()}<|im_end|>\n");
+            foreach (var t in instructIds) rows.Add((t, null));
             for (int i = 0; i < 3; i++) rows.Add((ids[i], null));                      // role
             for (int i = 0; i < codecPre.Count - 2; i++) rows.Add((pad, codecPre[i]));  // tts_pad * n + codec tags
             rows.Add((bos, codecPre[^2]));                                             // tts_bos + codec_pad
             // everything so far depends only on the language and speaker tags: its KV can be cached (LmRunner.SavePrefix)
             int prefixRows = rows.Count;
-            string prefixKey = string.Join(',', ids.Take(3).Concat(codecPre)) + voiceKey;
+            string prefixKey = string.Join(',', instructIds.Concat(ids.Take(3)).Concat(codecPre)) + voiceKey;
             var trailing = new List<int>();
             if (r.StreamingText)
             {

@@ -126,6 +126,20 @@ Notes:
 - Mixing only moves between the built-in timbres; it does not clone a voice from audio. Cloning needs the
   Base model (Qwen3-TTS-12Hz-0.6B-Base) with its speaker encoder, which this engine does not export yet.
 
+**Calm, flat voices.** How much a voice varies its pitch is mostly a property of the speaker. F0 spread (standard
+deviation of log-pitch in semitones over the gate's 24 RU/EN phrases, CPU q6; lower is flatter, noise about ±10 %):
+
+| ono_anna | serena | vivian | sohee | uncle_fu | eric | aiden | ryan (default) | dylan |
+|---|---|---|---|---|---|---|---|---|
+| 2.58 | 2.82 | 3.27 | 3.62 | 3.79 | 4.00 | 4.04 | 4.86 | 5.16 |
+
+For an even, unemotional read pick `ono_anna` or `serena` (female) or `uncle_fu`, `eric` or `aiden` (male); all read
+Russian and English with CER ≤ 1.9 %. What did not help, within that noise: mixing the flat speakers (a mix is not
+flatter than its parts), a lower sampling temperature (`--temperature 0.6`), and style instructions.
+`TtsRequest.Instruct` / `--instruct "..."` sends an instruction as qwen-tts does for the 1.7B CustomVoice, but the
+0.6B model does not follow it (qwen-tts drops it for 0.6B): "speak flat and monotone" and "speak very excitedly" gave
+the same pitch spread. It is kept for a future 1.7B build.
+
 Gate check (CPU q6, 24 utterances, Parakeet): `warm_female` CER 0.79 %, F0 spread 2.99 st, between its parts
 `serena` (1.75 %, 2.82 st) and `vivian` (1.90 %, 3.27 st); `deep_male` CER 0.79 %, F0 spread 4.15 st. None ran
 away. (The gate's F0 check compares with the `ryan` reference, so other voices fail it by design.)
@@ -503,8 +517,10 @@ In the generation loop the talker reacts to the incomplete input (CPU q6, Parake
 | 10 | 1.11 % | +12 % | 33 | **−16 %** |
 | 8 | 10.5 %, one runaway | +85 % | 34 | fails |
 
-The speech gets about 10 % slower, which eats most of the per-frame gain; K = 10 is the useful setting. K = 8 breaks
-the talker. Off by default.
+The speech gets about 10 % slower, which eats most of the per-frame gain. A larger run (48 phrases per setting, Parakeet)
+also shows broken phrases: K = 16 — 0 (mean CER 1.06 %), K = 12 — 4 of 48 with CER > 10 % including one English
+phrase that never ended (3.11 %), K = 10 — 3 of 48 including one fully garbled (2.84 %). K = 8 breaks the talker.
+**Not recommended**; off by default.
 
 ## Quality gate (Parakeet ASR)
 

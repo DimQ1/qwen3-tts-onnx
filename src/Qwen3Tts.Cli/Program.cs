@@ -146,6 +146,7 @@ void Help()
       qwen3tts devices
       qwen3tts say "text" [--lang russian|english|auto] [--speaker ryan] [--backend cpu|cuda|webgpu]
                           [--precision q8|fp32|int8|int4|fp16|int8-fp16|int4-fp16] [--out file.wav] [--play] [--seed N] [--greedy]
+                          [--instruct "style"] [--temperature 0.9] [--top-k 50]  talker sampling (code 0: what is said)
                           [--codebooks 2..16]  CPU: generate fewer codebooks (faster, lossy; 10-12 sound close to 16)
                           defaults: cpu q6 (native engine), cuda int8-fp16, webgpu int8 (fp32 is not supported on CUDA)
       qwen3tts chat [--backend ...]      interactive: type text to hear it streamed; commands:
@@ -189,9 +190,15 @@ TtsRequest MakeRequest(string text, string lang, string speaker) => new()
     Speaker = speaker,
     StreamingText = cli.Has("text-streaming"),
     MaxFrames = int.Parse(cli.Get("max-frames") ?? "1500"),
+    Instruct = cli.Get("instruct"),
     Codebooks = cli.Get("codebooks") is { } cb ? int.Parse(cb) : null,
     Sampling = cli.Has("greedy") ? SamplingOptions.Greedy
-        : new SamplingOptions { Seed = cli.Get("seed") is { } s ? int.Parse(s) : null },
+        : new SamplingOptions
+        {
+            Seed = cli.Get("seed") is { } s ? int.Parse(s) : null,
+            Temperature = cli.Get("temperature") is { } tv ? float.Parse(tv, System.Globalization.CultureInfo.InvariantCulture) : 0.9f,
+            TopK = cli.Get("top-k") is { } kv ? int.Parse(kv) : 50,
+        },
 };
 
 async Task Say()

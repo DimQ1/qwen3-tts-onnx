@@ -11,6 +11,7 @@ Each config speaks 6 sentences (3 EN + 3 RU, one question each) x 2 seeds throug
 Writes results/gate/<name>/gate.md and prints it. A 3-config run takes about 4 minutes on the dev laptop.
 """
 import argparse
+import shlex
 import json
 import os
 import subprocess
@@ -63,7 +64,7 @@ def main():
     ap.add_argument("--exe", default=str(EXE))
     ap.add_argument("--make-ref", action="store_true")
     a = ap.parse_args()
-    extra = a.args.split() if a.args else []
+    extra = shlex.split(a.args) if a.args else []
 
     ref_dir = GATE / "ref"
     if a.make_ref:
