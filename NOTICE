@@ -1,0 +1,5 @@
+Qwen3-TTS ONNX Runtime engine
+Copyright 2026 Dzmitry Shchamialiou
+
+This project converts and runs Qwen3-TTS-12Hz-0.6B-CustomVoice and Qwen3-TTS-Tokenizer-12Hz
+(https://huggingface.co/Qwen), which are released by the Qwen team under the Apache License 2.0.

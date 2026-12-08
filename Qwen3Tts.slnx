@@ -1,0 +1,6 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Qwen3Tts.Cli/Qwen3Tts.Cli.csproj" />
+    <Project Path="src/Qwen3Tts.Onnx/Qwen3Tts.Onnx.csproj" />
+  </Folder>
+</Solution>

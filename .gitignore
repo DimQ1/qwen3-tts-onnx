@@ -1,0 +1,20 @@
+# build output
+bin/
+obj/
+.vs/
+*.user
+
+# Python
+tools/.venv/
+__pycache__/
+*.pyc
+
+# large local data: models are on Hugging Face (see README), the rest is regenerated
+models/
+hf/
+ref/
+results/
+*.wav
+*.bin
+*.npz
+*.safetensors
