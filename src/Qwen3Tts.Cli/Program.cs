@@ -146,6 +146,7 @@ void Help()
       qwen3tts devices
       qwen3tts say "text" [--lang russian|english|auto] [--speaker ryan] [--backend cpu|cuda|webgpu]
                           [--precision q8|fp32|int8|int4|fp16|int8-fp16|int4-fp16] [--out file.wav] [--play] [--seed N] [--greedy]
+                          [--codebooks 2..16]  CPU: generate fewer codebooks (faster, lossy; 10-12 sound close to 16)
                           defaults: cpu q6 (native engine), cuda int8-fp16, webgpu int8 (fp32 is not supported on CUDA)
       qwen3tts chat [--backend ...]      interactive: type text to hear it streamed; commands:
                                          :cpu :cuda :webgpu  (switch backend at runtime)  :precision <p>
@@ -188,6 +189,7 @@ TtsRequest MakeRequest(string text, string lang, string speaker) => new()
     Speaker = speaker,
     StreamingText = cli.Has("text-streaming"),
     MaxFrames = int.Parse(cli.Get("max-frames") ?? "1500"),
+    Codebooks = cli.Get("codebooks") is { } cb ? int.Parse(cb) : null,
     Sampling = cli.Has("greedy") ? SamplingOptions.Greedy
         : new SamplingOptions { Seed = cli.Get("seed") is { } s ? int.Parse(s) : null },
 };

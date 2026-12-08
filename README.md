@@ -481,6 +481,31 @@ single op `qwen3tts.Snake` (y = x + 1/β · sin²(αx), with α and 1/β precomp
 - Decoder time per audio second at chunk 16: 0.57 → 0.45 s. Convolutions are now 67 % of the vocoder, and MLAS
   already runs them at ~80 % of the FMA peak.
 
+### Fewer codebooks (optional, lossy)
+
+Codebooks 1–15 are residuals (RVQ): each adds finer detail. `--codebooks K` (`TtsRequest.Codebooks`, or `Q3_CB`)
+generates only the first K, so the code predictor runs K − 1 steps instead of 15, about 1.8 ms less per frame per
+dropped codebook in the engine. The decoder leaves the rest out (code 2048, a zero row added to the codec tables by
+`tools/export/codec_zero_code.py`; codes 0–2047 decode exactly as before). The talker, which was trained on the sum of
+all 16 embeddings, gets the mean embedding of each missing codebook (`Q3_CB_FILL=zero` adds nothing, which is worse).
+Only the CPU engine and the per-step ORT path use it; the CUDA/WebGPU frame graphs always compute all 16.
+
+Codec alone (reference codes decoded with and without the last codebooks, `tools/export/drop_cb.py`): log-mel
+distance to the full decode 1.0 / 1.4 / 2.0 / 2.7 / 3.6 dB for K = 15 / 14 / 12 / 10 / 8. By ear K = 10–12 sounds
+like 16, K = 8 has slight artifacts.
+
+In the generation loop the talker reacts to the incomplete input (CPU q6, Parakeet gate and 48 sampled phrases):
+
+| K | CER | Speech length vs 16 | Predictor ms/frame | Time for the same text |
+|---|---|---|---|---|
+| 16 | 0.63 % | – | 51 | 100 % |
+| 12 | 1.11 % | +11 % | – | about the same |
+| 10 | 1.11 % | +12 % | 33 | **−16 %** |
+| 8 | 10.5 %, one runaway | +85 % | 34 | fails |
+
+The speech gets about 10 % slower, which eats most of the per-frame gain; K = 10 is the useful setting. K = 8 breaks
+the talker. Off by default.
+
 ## Quality gate (Parakeet ASR)
 
 `tools/eval/gate.py` checks quality and streaming speed in a few minutes. `qwen3tts asr-set --quick` streams 6

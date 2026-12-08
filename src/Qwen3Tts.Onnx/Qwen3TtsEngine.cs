@@ -22,6 +22,13 @@ public sealed record TtsRequest
     public bool StreamingText { get; init; }
     public SamplingOptions Sampling { get; init; } = new();
     public int MaxFrames { get; init; } = 1500;
+    /// <summary>
+    /// Codebooks to generate per frame, 2..16 (null = Q3_CB or all 16). The code predictor runs Codebooks − 1 steps
+    /// instead of 15 (about 3.3 ms per dropped codebook on the CPU); the decoder leaves the other residual codebooks out
+    /// (code 2048, a zero row added by tools/export/codec_zero_code.py). Lossy: 10–12 sound close to 16, 8 has audible
+    /// artifacts. The CUDA/WebGPU frame graphs always compute all 16 and ignore this (no speed gain there).
+    /// </summary>
+    public int? Codebooks { get; init; }
 }
 
 public sealed record StreamingOptions
@@ -342,6 +349,21 @@ public sealed class Qwen3TtsEngine : IDisposable
         /// <summary>Builds the talker prompt (same layout as Qwen3TTSForConditionalGeneration.generate).</summary>
         /// <summary>Codec id of the speaker slot when the speaker is a mixed vector instead of a table row.</summary>
         private const int MixedSpeaker = -1;
+        /// <summary>Code of a codebook that was not generated (the decoder's zero row, see <see cref="TtsRequest.Codebooks"/>).</summary>
+        internal const int DroppedCode = 2048;
+        private float[]?[]? _cpMean;
+
+        /// <summary>Mean embedding of residual codebook <paramref name="group"/> (1..15), computed once.</summary>
+        private ReadOnlySpan<float> CpCodecMean(int group)
+        {
+            _cpMean ??= new float[]?[Config.NumCodeGroups];
+            if (_cpMean[group] is { } m) return m;
+            int v = Config.CodePredictor.VocabSize;
+            var sum = new float[_h];
+            for (int t = 0; t < v; t++) System.Numerics.Tensors.TensorPrimitives.Add(sum, _emb.CpCodec(group, t), sum);
+            System.Numerics.Tensors.TensorPrimitives.Multiply(sum, 1f / v, sum);
+            return (_cpMean[group] = sum);
+        }
 
         /// <summary>
         /// Built-in speaker → its codec id. Named voice or inline mix → <see cref="MixedSpeaker"/> and the mixed row
@@ -500,6 +522,10 @@ public sealed class Qwen3TtsEngine : IDisposable
             stats.TalkerMs += stats.PrefillMs;
 
             var history = new HashSet<int>();
+            int kept = Math.Clamp(r.Codebooks ?? (int.TryParse(Environment.GetEnvironmentVariable("Q3_CB"), out var cb) ? cb : G), 2, G);
+            // the talker was trained on the sum of all 16 embeddings: a dropped codebook adds the mean of its table (the
+            // expected value of an unknown code); Q3_CB_FILL=zero adds nothing, which slows the speech more and raises CER
+            bool fillMean = Environment.GetEnvironmentVariable("Q3_CB_FILL") != "zero";
             var cpIn = new float[2 * _h];
             var rand = new float[G - 1];
             var x = new float[_h];
@@ -527,7 +553,7 @@ public sealed class Qwen3TtsEngine : IDisposable
                     ncp.Reset();
                     ncp.Run(cpIn, 2, 0);
                     codes[1] = sampler.SampleSubtalker(ncp.Logits);
-                    for (int j = 1; j < G - 1; j++)
+                    for (int j = 1; j < kept - 1; j++)
                     {
                         ncp.Run(_emb.CpCodec(j, codes[j]), 1, j);
                         codes[j + 1] = sampler.SampleSubtalker(ncp.Logits);
@@ -539,12 +565,13 @@ public sealed class Qwen3TtsEngine : IDisposable
                     cp.Reset();
                     cp.Run(cpIn, 2, 0, _heads.Length > 0 ? _heads[0] : null);
                     codes[1] = sampler.SampleSubtalker(cp.Logits);
-                    for (int j = 1; j < G - 1; j++)
+                    for (int j = 1; j < kept - 1; j++)
                     {
                         cp.Run(_emb.CpCodec(j, codes[j]), 1, j, _heads.Length > 0 ? _heads[j] : null);
                         codes[j + 1] = sampler.SampleSubtalker(cp.Logits);
                     }
                 }
+                if (!frame) for (int j = Math.Max(kept, 1); j < G; j++) codes[j] = DroppedCode;
                 stats.PredictorMs += clock.Elapsed.TotalMilliseconds - tp;
 
                 stats.Codes.Add(codes);
@@ -556,7 +583,10 @@ public sealed class Qwen3TtsEngine : IDisposable
                 // next talker input: sum of all 16 codebook embeddings + next text token (or tts_pad)
                 _emb.Codec(c0).CopyTo(x);
                 if (frame) System.Numerics.Tensors.TensorPrimitives.Add(x, _frame!.EmbedSum, x);
-                else for (int j = 1; j < G; j++) System.Numerics.Tensors.TensorPrimitives.Add(x, _emb.CpCodec(j, codes[j]), x);
+                else
+                    for (int j = 1; j < G; j++)
+                        if (codes[j] != DroppedCode) System.Numerics.Tensors.TensorPrimitives.Add(x, _emb.CpCodec(j, codes[j]), x);
+                        else if (fillMean) System.Numerics.Tensors.TensorPrimitives.Add(x, CpCodecMean(j), x);
                 _emb.Text(step < trailing.Count ? trailing[step] : pad, x, add: true);
                 var tt = clock.Elapsed.TotalMilliseconds;
                 if (_talker.Length + 1 > _talker.Capacity) _talker.Grow(_talker.Length + 1);
