@@ -10,10 +10,10 @@ __pycache__/
 *.pyc
 
 # large local data: models are on Hugging Face (see README), the rest is regenerated
-models/
-hf/
-ref/
-results/
+/models/
+/hf/
+/ref/
+/results/
 *.wav
 *.bin
 *.npz
