@@ -177,8 +177,8 @@ serena, `tools/eval/stress_test.py`), Parakeet heard the intended word in:
 The tokenizer splits every marked word into pieces and gives the stressed vowel a token of its own, so the model sees
 the mark; only the upper-case form keeps the word intact. A stressed vowel at the start of a sentence cannot be
 marked this way (the capital is already there). In sentences (`tools/eval/stress_pairs.txt`, both readings of six
-homographs in neutral context) all 36 takes are recognised as the intended words; whether the stress moves has to be
-checked by ear, ASR does not hear it.
+homographs in neutral context) all 36 takes are recognised as the intended words, and by ear the stress lands where
+the upper-case vowel puts it (ASR does not hear stress, so this part was checked by listening).
 `tools/eval/phrase_seeds.ps1` speaks one phrase over several seeds (and runs Parakeet), and
 `tools/eval/vowel_f2.py` checks е/ё in the first word by its second formant (agrees with listening on 22 of 24 files).
 
