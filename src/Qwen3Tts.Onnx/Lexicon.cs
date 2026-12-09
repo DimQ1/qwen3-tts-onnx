@@ -6,7 +6,7 @@ namespace Qwen3Tts.Onnx;
 
 /// <summary>
 /// Pronunciation fixes applied to the text before tokenization: whole words are replaced by another spelling that the
-/// model reads right, e.g. <c>"съешь": "съе́шь"</c> (stress mark: the model otherwise often says "съёшь"). lexicon.json
+/// model reads right, e.g. <c>"съешь": "съЕшь"</c> (upper-case stressed vowel: the model otherwise often says "съёшь"). lexicon.json
 /// next to the model (or <see cref="EngineOptions.LexiconFile"/>): <c>{ "word": "replacement" }</c>, keys case-insensitive,
 /// "$"-keys skipped, comments allowed. A capitalized or upper-case word keeps its case in the replacement.
 /// </summary>
