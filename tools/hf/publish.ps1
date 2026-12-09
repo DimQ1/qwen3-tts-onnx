@@ -15,3 +15,4 @@ foreach ($p in $Precisions) {
 }
 hf upload $Repo (Join-Path $models "codec-12hz") "codec-12hz" --commit-message "Add codec decoder"
 hf upload $Repo (Join-Path $root "voices.json") "qwen3-tts-0.6b-cv/voices.json" --commit-message "Mixed voices"
+hf upload $Repo (Join-Path $root "lexicon.json") "qwen3-tts-0.6b-cv/lexicon.json" --commit-message "Pronunciation lexicon"

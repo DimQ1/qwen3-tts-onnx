@@ -35,7 +35,8 @@ hf download DimQ1/Qwen3-TTS-0.6B-CV-ONNX --local-dir models
 | `qwen3-tts-0.6b-cv/int8-fp16` | CUDA | MatMulNBits int8, fp16 compute; `talker_explicit.onnx` and `cp_frame_explicit.onnx` run attention without GroupQueryAttention and are captured as CUDA graphs |
 | `qwen3-tts-0.6b-cv/int8` | WebGPU | MatMulNBits int8, fp32 compute; `cp_frame_static.onnx` for WebGPU graph capture |
 | `qwen3-tts-0.6b-cv/voices.json` | all | mixed voices made from the built-in speakers (`warm_female`, `deep_male`, `ryan_plus` and others); see the engine README, section Voices |
-| `codec-12hz` | all | streaming codec decoder (`codec_pre`, stateful `codec_post_stream`, fused-Snake and Winograd variants) |
+| `qwen3-tts-0.6b-cv/lexicon.json` | all | pronunciation fixes: whole-word replacements applied before tokenization (for example `съешь` → `съЕшь`, read with е, not ё); see the engine README, section Pronunciation fixes |
+| `codec-12hz` | all | streaming codec decoder (`codec_pre`, stateful `codec_post_stream`, fused-Snake and Winograd variants); `codec_pre` and `codec_decoder` carry an extra zero row (code 2048) for the optional `--codebooks` mode |
 
 Each precision folder also holds the embedding tables (`*.f16.bin`), the tokenizer files and
 `qwen3_tts_onnx.json` (runtime config).
