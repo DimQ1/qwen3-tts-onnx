@@ -1,7 +1,7 @@
 {
   // Pronunciation fixes for Qwen3-TTS: whole words replaced before tokenization (keys are case-insensitive,
   // a capitalized word keeps its capital). Copy to models/qwen3-tts-0.6b-cv/lexicon.json or set EngineOptions.LexiconFile.
-  // Russian texts usually write ё as е, so the model sometimes reads е as ё; a stress mark (U+0301 after the vowel)
-  // pins the vowel. The mark also adds a little emphasis to the word.
-  "съешь": "съе́шь"
+  // Russian texts usually write ё as е, so the model sometimes reads е as ё. An upper-case stressed vowel pins the vowel
+  // and keeps the reading even; a stress mark (U+0301, "съе́шь") also works but makes the word emphatic.
+  "съешь": "съЕшь"
 }

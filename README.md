@@ -149,15 +149,16 @@ away. (The gate's F0 check compares with the `ryan` reference, so other voices f
 Russian texts usually write ё as е, and the model learned that: some words with е are read with ё. "Съешь" in
 "Съешь же ещё этих мягких французских булок…" comes out as "съёшь" in 7 of 8 seeds, and in all of them at a lower
 temperature (0.7). Spelling it with a soft sign (сьешь) or writing "еще" without ё does not help, and "+" before the
-vowel breaks the word. A stress mark does: `Съе́шь` (U+0301 after the vowel) is read with е in all 8 seeds by ear, but
-the word also gets more emphasis.
+vowel breaks the word. Marking the stressed vowel does. A stress mark (`Съе́шь`, U+0301 after the vowel) is read with е
+in all 8 seeds by ear, but makes the word emphatic. An upper-case stressed vowel (`СъЕшь`) is read with е and keeps
+the reading even and narrative, so the lexicon uses that form.
 
 `lexicon.json` next to the model (`models/qwen3-tts-0.6b-cv/lexicon.json`, or `EngineOptions.LexiconFile`) replaces
 whole words before tokenization, so the text itself needs no marks. Keys are case-insensitive, and a capitalized word
 keeps its capital:
 
 ```jsonc
-{ "съешь": "съе́шь" }
+{ "съешь": "съЕшь" }
 ```
 
 The repository's [lexicon.json](lexicon.json) holds this entry; add the words your texts need.
